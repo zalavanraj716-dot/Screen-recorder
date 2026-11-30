@@ -7,10 +7,46 @@
     android:padding="24dp">
 
     <TextView
-        android:id="@+id/tvTitle"
+        android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Screen Recorder Ready"
+        android:text="Ready to Record"
         android:textSize="24sp"
-        android:textStyle="bold" />
+        android:textStyle="bold"
+        android:layout_marginBottom="24dp" />
+
+    <androidx.appcompat.widget.SwitchCompat
+        android:id="@+id/switchAudio"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Mic Audio Record karo  "
+        android:textSize="16sp"
+        android:checked="true"
+        android:layout_marginBottom="32dp" />
+
+    <Button
+        android:id="@+id/btnStart"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Start Recording"
+        android:textSize="16sp"
+        android:layout_marginBottom="16dp" />
+
+    <Button
+        android:id="@+id/btnStop"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Stop Recording"
+        android:textSize="16sp"
+        android:enabled="false" />
+
+    <TextView
+        android:id="@+id/tvInfo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Videos Gallery ma Movies/ScreenRecorder ma save thase"
+        android:textSize="13sp"
+        android:gravity="center"
+        android:layout_marginTop="24dp" />
+
 </LinearLayout>
