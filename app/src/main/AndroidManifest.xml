@@ -26,6 +26,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".QuickRecordPopupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.example.screenrecorder.popup"
+            android:theme="@style/Theme.ScreenRecorder.Popup" />
+
         <service
             android:name=".ScreenRecordService"
             android:exported="false"

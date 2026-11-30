@@ -22,21 +22,20 @@ class ScreenRecordTileService : TileService() {
             startService(stopIntent)
             updateTileState(forceRecording = false)
         } else {
-            val launchIntent = Intent(this, MainActivity::class.java).apply {
+            val popupIntent = Intent(this, QuickRecordPopupActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                putExtra(MainActivity.EXTRA_AUTO_START, true)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val pendingIntent = PendingIntent.getActivity(
                     this,
-                    201,
-                    launchIntent,
+                    202,
+                    popupIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 startActivityAndCollapse(pendingIntent)
             } else {
                 @Suppress("DEPRECATION")
-                startActivityAndCollapse(launchIntent)
+                startActivityAndCollapse(popupIntent)
             }
         }
     }
