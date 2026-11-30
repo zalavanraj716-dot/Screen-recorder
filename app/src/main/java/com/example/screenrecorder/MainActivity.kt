@@ -46,14 +46,20 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            saveCurrentSelections()
+            val quality = RecorderPrefs.qualityOptions[spinnerQuality.selectedItemPosition]
+            val fps = RecorderPrefs.fpsOptions[spinnerFps.selectedItemPosition]
+            val codec = RecorderPrefs.codecOptions[spinnerCodec.selectedItemPosition]
+            val audio = switchAudio.isChecked
+
             val serviceIntent = Intent(this, ScreenRecordService::class.java).apply {
                 action = ScreenRecordService.ACTION_START
                 putExtra(ScreenRecordService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenRecordService.EXTRA_RESULT_DATA, result.data)
-                putExtra(ScreenRecordService.EXTRA_AUDIO, RecorderPrefs.isAudioEnabled(this@MainActivity))
-                putExtra(ScreenRecordService.EXTRA_QUALITY, RecorderPrefs.getQuality(this@MainActivity))
-                putExtra(ScreenRecordService.EXTRA_FPS, RecorderPrefs.getFps(this@MainActivity))
-                putExtra(ScreenRecordService.EXTRA_CODEC, RecorderPrefs.getCodec(this@MainActivity))
+                putExtra(ScreenRecordService.EXTRA_AUDIO, audio)
+                putExtra(ScreenRecordService.EXTRA_QUALITY, quality)
+                putExtra(ScreenRecordService.EXTRA_FPS, fps)
+                putExtra(ScreenRecordService.EXTRA_CODEC, codec)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             updateUi(true)
@@ -101,6 +107,7 @@ class MainActivity : AppCompatActivity() {
 
         btnStart.setOnClickListener {
             startedFromTile = false
+            saveCurrentSelections()
             checkPermissionsAndStart()
         }
 
@@ -113,6 +120,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         handleAutoStart(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncControlsFromPrefs()
+        updateUi(ScreenRecordService.isRecording)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -132,14 +145,24 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupControls() {
-        val qualityAdapter = ArrayAdapter(
+        spinnerQuality.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             RecorderPrefs.qualityOptions
         )
-        spinnerQuality.adapter = qualityAdapter
-        val savedQualityIdx = RecorderPrefs.qualityOptions.indexOf(RecorderPrefs.getQuality(this))
-        if (savedQualityIdx >= 0) spinnerQuality.setSelection(savedQualityIdx)
+        spinnerFps.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.fpsOptions.map { "$it FPS" }
+        )
+        spinnerCodec.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.codecOptions
+        )
+
+        syncControlsFromPrefs()
+
         spinnerQuality.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setQuality(this@MainActivity, RecorderPrefs.qualityOptions[pos])
@@ -148,15 +171,6 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val fpsLabels = RecorderPrefs.fpsOptions.map { "$it FPS" }
-        val fpsAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            fpsLabels
-        )
-        spinnerFps.adapter = fpsAdapter
-        val savedFpsIdx = RecorderPrefs.fpsOptions.indexOf(RecorderPrefs.getFps(this))
-        if (savedFpsIdx >= 0) spinnerFps.setSelection(savedFpsIdx)
         spinnerFps.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setFps(this@MainActivity, RecorderPrefs.fpsOptions[pos])
@@ -165,14 +179,6 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val codecAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            RecorderPrefs.codecOptions
-        )
-        spinnerCodec.adapter = codecAdapter
-        val savedCodecIdx = RecorderPrefs.codecOptions.indexOf(RecorderPrefs.getCodec(this))
-        if (savedCodecIdx >= 0) spinnerCodec.setSelection(savedCodecIdx)
         spinnerCodec.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setCodec(this@MainActivity, RecorderPrefs.codecOptions[pos])
@@ -180,10 +186,33 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        switchAudio.isChecked = RecorderPrefs.isAudioEnabled(this)
         switchAudio.setOnCheckedChangeListener { _, isChecked ->
             RecorderPrefs.setAudioEnabled(this, isChecked)
         }
+    }
+
+    private fun syncControlsFromPrefs() {
+        val qIdx = RecorderPrefs.qualityOptions.indexOf(RecorderPrefs.getQuality(this))
+        if (qIdx >= 0 && spinnerQuality.selectedItemPosition != qIdx) {
+            spinnerQuality.setSelection(qIdx, false)
+        }
+        val fIdx = RecorderPrefs.fpsOptions.indexOf(RecorderPrefs.getFps(this))
+        if (fIdx >= 0 && spinnerFps.selectedItemPosition != fIdx) {
+            spinnerFps.setSelection(fIdx, false)
+        }
+        val cIdx = RecorderPrefs.codecOptions.indexOf(RecorderPrefs.getCodec(this))
+        if (cIdx >= 0 && spinnerCodec.selectedItemPosition != cIdx) {
+            spinnerCodec.setSelection(cIdx, false)
+        }
+        switchAudio.isChecked = RecorderPrefs.isAudioEnabled(this)
+    }
+
+    private fun saveCurrentSelections() {
+        RecorderPrefs.setQuality(this, RecorderPrefs.qualityOptions[spinnerQuality.selectedItemPosition])
+        RecorderPrefs.setFps(this, RecorderPrefs.fpsOptions[spinnerFps.selectedItemPosition])
+        RecorderPrefs.setCodec(this, RecorderPrefs.codecOptions[spinnerCodec.selectedItemPosition])
+        RecorderPrefs.setAudioEnabled(this, switchAudio.isChecked)
+        requestTileRefresh()
     }
 
     private fun requestTileRefresh() {
@@ -207,7 +236,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (RecorderPrefs.isAudioEnabled(this)) {
+        if (switchAudio.isChecked) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
             ) {
@@ -236,7 +265,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateUi(recording: Boolean) {
         tvStatus.text = if (recording) {
-            "Recording (${RecorderPrefs.getQuality(this)} • ${RecorderPrefs.getFps(this)}fps • ${RecorderPrefs.getCodec(this)})"
+            ScreenRecordService.activeStatusText
         } else {
             "Ready to Record"
         }

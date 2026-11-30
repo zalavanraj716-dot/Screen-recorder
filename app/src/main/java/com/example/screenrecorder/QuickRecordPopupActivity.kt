@@ -38,14 +38,20 @@ class QuickRecordPopupActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            saveCurrentSelections()
+            val quality = RecorderPrefs.qualityOptions[spinnerQuality.selectedItemPosition]
+            val fps = RecorderPrefs.fpsOptions[spinnerFps.selectedItemPosition]
+            val codec = RecorderPrefs.codecOptions[spinnerCodec.selectedItemPosition]
+            val audio = switchAudio.isChecked
+
             val serviceIntent = Intent(this, ScreenRecordService::class.java).apply {
                 action = ScreenRecordService.ACTION_START
                 putExtra(ScreenRecordService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenRecordService.EXTRA_RESULT_DATA, result.data)
-                putExtra(ScreenRecordService.EXTRA_AUDIO, RecorderPrefs.isAudioEnabled(this@QuickRecordPopupActivity))
-                putExtra(ScreenRecordService.EXTRA_QUALITY, RecorderPrefs.getQuality(this@QuickRecordPopupActivity))
-                putExtra(ScreenRecordService.EXTRA_FPS, RecorderPrefs.getFps(this@QuickRecordPopupActivity))
-                putExtra(ScreenRecordService.EXTRA_CODEC, RecorderPrefs.getCodec(this@QuickRecordPopupActivity))
+                putExtra(ScreenRecordService.EXTRA_AUDIO, audio)
+                putExtra(ScreenRecordService.EXTRA_QUALITY, quality)
+                putExtra(ScreenRecordService.EXTRA_FPS, fps)
+                putExtra(ScreenRecordService.EXTRA_CODEC, codec)
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             finish()
@@ -87,18 +93,39 @@ class QuickRecordPopupActivity : AppCompatActivity() {
 
         popupRoot.setOnClickListener { finish() }
         btnCancel.setOnClickListener { finish() }
-        btnConfirm.setOnClickListener { checkPermissionsAndStart() }
+        btnConfirm.setOnClickListener {
+            saveCurrentSelections()
+            checkPermissionsAndStart()
+        }
     }
 
     private fun setupControls() {
-        val qualityAdapter = ArrayAdapter(
+        spinnerQuality.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             RecorderPrefs.qualityOptions
         )
-        spinnerQuality.adapter = qualityAdapter
-        val savedQualityIdx = RecorderPrefs.qualityOptions.indexOf(RecorderPrefs.getQuality(this))
-        if (savedQualityIdx >= 0) spinnerQuality.setSelection(savedQualityIdx)
+        val qIdx = RecorderPrefs.qualityOptions.indexOf(RecorderPrefs.getQuality(this))
+        if (qIdx >= 0) spinnerQuality.setSelection(qIdx, false)
+
+        spinnerFps.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.fpsOptions.map { "$it FPS" }
+        )
+        val fIdx = RecorderPrefs.fpsOptions.indexOf(RecorderPrefs.getFps(this))
+        if (fIdx >= 0) spinnerFps.setSelection(fIdx, false)
+
+        spinnerCodec.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.codecOptions
+        )
+        val cIdx = RecorderPrefs.codecOptions.indexOf(RecorderPrefs.getCodec(this))
+        if (cIdx >= 0) spinnerCodec.setSelection(cIdx, false)
+
+        switchAudio.isChecked = RecorderPrefs.isAudioEnabled(this)
+
         spinnerQuality.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setQuality(this@QuickRecordPopupActivity, RecorderPrefs.qualityOptions[pos])
@@ -107,15 +134,6 @@ class QuickRecordPopupActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val fpsLabels = RecorderPrefs.fpsOptions.map { "$it FPS" }
-        val fpsAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            fpsLabels
-        )
-        spinnerFps.adapter = fpsAdapter
-        val savedFpsIdx = RecorderPrefs.fpsOptions.indexOf(RecorderPrefs.getFps(this))
-        if (savedFpsIdx >= 0) spinnerFps.setSelection(savedFpsIdx)
         spinnerFps.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setFps(this@QuickRecordPopupActivity, RecorderPrefs.fpsOptions[pos])
@@ -124,14 +142,6 @@ class QuickRecordPopupActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        val codecAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            RecorderPrefs.codecOptions
-        )
-        spinnerCodec.adapter = codecAdapter
-        val savedCodecIdx = RecorderPrefs.codecOptions.indexOf(RecorderPrefs.getCodec(this))
-        if (savedCodecIdx >= 0) spinnerCodec.setSelection(savedCodecIdx)
         spinnerCodec.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 RecorderPrefs.setCodec(this@QuickRecordPopupActivity, RecorderPrefs.codecOptions[pos])
@@ -139,10 +149,17 @@ class QuickRecordPopupActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        switchAudio.isChecked = RecorderPrefs.isAudioEnabled(this)
         switchAudio.setOnCheckedChangeListener { _, isChecked ->
             RecorderPrefs.setAudioEnabled(this, isChecked)
         }
+    }
+
+    private fun saveCurrentSelections() {
+        RecorderPrefs.setQuality(this, RecorderPrefs.qualityOptions[spinnerQuality.selectedItemPosition])
+        RecorderPrefs.setFps(this, RecorderPrefs.fpsOptions[spinnerFps.selectedItemPosition])
+        RecorderPrefs.setCodec(this, RecorderPrefs.codecOptions[spinnerCodec.selectedItemPosition])
+        RecorderPrefs.setAudioEnabled(this, switchAudio.isChecked)
+        requestTileRefresh()
     }
 
     private fun requestTileRefresh() {
@@ -166,7 +183,7 @@ class QuickRecordPopupActivity : AppCompatActivity() {
             }
         }
 
-        if (RecorderPrefs.isAudioEnabled(this)) {
+        if (switchAudio.isChecked) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
             ) {

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle Shadow -->
+    <group android:translateY="1.4">
+        <path
+            android:pathData="M21,43 L21,34 Q21,32 23,32 L32,32 M76,32 L85,32 Q87,32 87,34 L87,43 M21,65 L21,74 Q21,76 23,76 L32,76 M76,76 L85,76 Q87,76 87,74 L87,65"
+            android:strokeWidth="3.6"
+            android:strokeColor="#28000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="#30000000"
+            android:pathData="M32.5,47.5 A6.5,6.5 0 1,0 32.5,60.5 A6.5,6.5 0 1,0 32.5,47.5 Z" />
+        <path
+            android:pathData="M47.0,62.0 L47.0,46.0 L51.8,46.0 C54.4,46.0 55.3,47.6 55.3,50.0 C55.3,52.4 54.4,54.0 51.8,54.0 L47.0,54.0 M51.5,54.0 L55.5,62.0 M68.0,46.0 L61.2,46.0 L61.2,62.0 L68.0,62.0 M61.2,54.0 L66.8,54.0 M81.2,48.6 C80.2,46.8 78.9,46.0 77.3,46.0 C74.6,46.0 73.8,49.0 73.8,54.0 C73.8,59.0 74.6,62.0 77.3,62.0 C78.9,62.0 80.2,61.2 81.2,59.4"
+            android:strokeWidth="3.2"
+            android:strokeColor="#28000000"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+
+    <!-- White Corner Brackets -->
+    <path
+        android:pathData="M21,43 L21,34 Q21,32 23,32 L32,32 M76,32 L85,32 Q87,32 87,34 L87,43 M21,65 L21,74 Q21,76 23,76 L32,76 M76,76 L85,76 Q87,76 87,74 L87,65"
+        android:strokeWidth="3.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Red Recording Dot -->
+    <path
+        android:fillColor="#D50000"
+        android:pathData="M32.5,47.5 A6.5,6.5 0 1,0 32.5,60.5 A6.5,6.5 0 1,0 32.5,47.5 Z" />
+    <path
+        android:fillColor="#FF1F1F"
+        android:pathData="M32.5,48.1 A5.9,5.9 0 1,0 32.5,59.9 A5.9,5.9 0 1,0 32.5,48.1 Z" />
+
+    <!-- White REC Letters -->
+    <path
+        android:pathData="M47.0,62.0 L47.0,46.0 L51.8,46.0 C54.4,46.0 55.3,47.6 55.3,50.0 C55.3,52.4 54.4,54.0 51.8,54.0 L47.0,54.0 M51.5,54.0 L55.5,62.0 M68.0,46.0 L61.2,46.0 L61.2,62.0 L68.0,62.0 M61.2,54.0 L66.8,54.0 M81.2,48.6 C80.2,46.8 78.9,46.0 77.3,46.0 C74.6,46.0 73.8,49.0 73.8,54.0 C73.8,59.0 74.6,62.0 77.3,62.0 C78.9,62.0 80.2,61.2 81.2,59.4"
+        android:strokeWidth="3.1"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+</vector>
