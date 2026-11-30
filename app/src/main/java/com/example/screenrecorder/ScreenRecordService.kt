@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import android.service.quicksettings.TileService
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -39,6 +41,10 @@ class ScreenRecordService : Service() {
         const val EXTRA_RESULT_CODE = "EXTRA_RESULT_CODE"
         const val EXTRA_RESULT_DATA = "EXTRA_RESULT_DATA"
         const val EXTRA_AUDIO = "EXTRA_AUDIO"
+        const val EXTRA_QUALITY = "EXTRA_QUALITY"
+        const val EXTRA_FPS = "EXTRA_FPS"
+        const val EXTRA_CODEC = "EXTRA_CODEC"
+
         private const val CHANNEL_ID = "screen_recorder_channel"
         private const val NOTIFICATION_ID = 101
 
@@ -67,10 +73,13 @@ class ScreenRecordService : Service() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(EXTRA_RESULT_DATA)
                     }
-                    val recordAudio = intent.getBooleanExtra(EXTRA_AUDIO, false)
+                    val recordAudio = intent.getBooleanExtra(EXTRA_AUDIO, RecorderPrefs.isAudioEnabled(this))
+                    val quality = intent.getStringExtra(EXTRA_QUALITY) ?: RecorderPrefs.getQuality(this)
+                    val fps = intent.getIntExtra(EXTRA_FPS, RecorderPrefs.getFps(this))
+                    val codec = intent.getStringExtra(EXTRA_CODEC) ?: RecorderPrefs.getCodec(this)
 
                     if (resultCode == Activity.RESULT_OK && resultData != null) {
-                        startRecording(resultCode, resultData, recordAudio)
+                        startRecording(resultCode, resultData, recordAudio, quality, fps, codec)
                     } else {
                         stopSelf()
                     }
@@ -83,7 +92,14 @@ class ScreenRecordService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startRecording(resultCode: Int, resultData: Intent, recordAudio: Boolean) {
+    private fun startRecording(
+        resultCode: Int,
+        resultData: Intent,
+        recordAudio: Boolean,
+        quality: String,
+        fps: Int,
+        codec: String
+    ) {
         try {
             createNotificationChannel()
 
@@ -99,14 +115,31 @@ class ScreenRecordService : Service() {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
-                createNotification(),
+                createNotification(quality, fps, codec),
                 serviceType
             )
 
             val metrics = resources.displayMetrics
             val density = metrics.densityDpi
-            val width = (metrics.widthPixels / 2) * 2
-            val height = (metrics.heightPixels / 2) * 2
+            val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+            val targetShort = if (quality == "720p") 720 else 1080
+            val scale = minOf(1f, targetShort.toFloat() / shortSide.toFloat())
+
+            val width = (((metrics.widthPixels * scale).toInt() / 16) * 16).coerceAtLeast(16)
+            val height = (((metrics.heightPixels * scale).toInt() / 16) * 16).coerceAtLeast(16)
+
+            val baseBitrate = if (quality == "720p") 4_000_000 else 8_000_000
+            val fpsMultiplier = fps.toDouble() / 30.0
+            val codecMultiplier = if (codec == "HEVC") 0.75 else 1.0
+            val videoBitrate = (baseBitrate * fpsMultiplier * codecMultiplier)
+                .toInt()
+                .coerceIn(2_500_000, 24_000_000)
+
+            val videoEncoder = if (codec == "HEVC") {
+                MediaRecorder.VideoEncoder.HEVC
+            } else {
+                MediaRecorder.VideoEncoder.H264
+            }
 
             val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(this)
@@ -121,17 +154,17 @@ class ScreenRecordService : Service() {
             recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
 
-            setupOutputFile(recorder)
+            setupOutputFile(recorder, quality, fps, codec)
 
             recorder.setVideoSize(width, height)
-            recorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            recorder.setVideoEncoder(videoEncoder)
             if (recordAudio) {
                 recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 recorder.setAudioEncodingBitRate(128_000)
                 recorder.setAudioSamplingRate(44_100)
             }
-            recorder.setVideoEncodingBitRate(6_000_000)
-            recorder.setVideoFrameRate(30)
+            recorder.setVideoEncodingBitRate(videoBitrate)
+            recorder.setVideoFrameRate(fps)
             recorder.prepare()
             mediaRecorder = recorder
 
@@ -161,15 +194,23 @@ class ScreenRecordService : Service() {
             recorder.start()
             isRecording = true
             onStateChanged?.invoke(true)
+            requestTileUpdate()
         } catch (e: Exception) {
-            Toast.makeText(this, "Recording error: ${e.message}", Toast.LENGTH_LONG).show()
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(
+                    this,
+                    "Error ($quality ${fps}fps $codec): ${e.message}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
             stopRecording()
         }
     }
 
-    private fun setupOutputFile(recorder: MediaRecorder) {
+    private fun setupOutputFile(recorder: MediaRecorder, quality: String, fps: Int, codec: String) {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val fileName = "ScreenRec_$timestamp.mp4"
+        val safeCodec = codec.replace(".", "")
+        val fileName = "Rec_${quality}_${fps}fps_${safeCodec}_$timestamp.mp4"
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
@@ -204,6 +245,7 @@ class ScreenRecordService : Service() {
         val wasRecording = isRecording
         isRecording = false
         onStateChanged?.invoke(false)
+        requestTileUpdate()
 
         try {
             if (wasRecording) {
@@ -262,6 +304,16 @@ class ScreenRecordService : Service() {
         stopSelf()
     }
 
+    private fun requestTileUpdate() {
+        try {
+            TileService.requestListeningState(
+                this,
+                ComponentName(this, ScreenRecordTileService::class.java)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
@@ -274,7 +326,7 @@ class ScreenRecordService : Service() {
         }
     }
 
-    private fun createNotification(): Notification {
+    private fun createNotification(quality: String, fps: Int, codec: String): Notification {
         val stopIntent = Intent(this, ScreenRecordService::class.java).apply {
             action = ACTION_STOP
         }
@@ -286,9 +338,9 @@ class ScreenRecordService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Screen Recording chalu che")
+            .setContentTitle("Recording ($quality • ${fps}fps • $codec)")
             .setContentText("Bandh karva mate Stop par tap karo")
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_tile_record)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
             .build()

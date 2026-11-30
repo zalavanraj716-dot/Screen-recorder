@@ -2,13 +2,19 @@ package com.example.screenrecorder
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.service.quicksettings.TileService
+import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,10 +24,19 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_AUTO_START = "EXTRA_AUTO_START"
+    }
+
     private lateinit var tvStatus: TextView
+    private lateinit var spinnerQuality: Spinner
+    private lateinit var spinnerFps: Spinner
+    private lateinit var spinnerCodec: Spinner
     private lateinit var switchAudio: SwitchCompat
     private lateinit var btnStart: Button
     private lateinit var btnStop: Button
+
+    private var startedFromTile = false
 
     private val projectionManager by lazy {
         getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -35,11 +50,20 @@ class MainActivity : AppCompatActivity() {
                 action = ScreenRecordService.ACTION_START
                 putExtra(ScreenRecordService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(ScreenRecordService.EXTRA_RESULT_DATA, result.data)
-                putExtra(ScreenRecordService.EXTRA_AUDIO, switchAudio.isChecked)
+                putExtra(ScreenRecordService.EXTRA_AUDIO, RecorderPrefs.isAudioEnabled(this@MainActivity))
+                putExtra(ScreenRecordService.EXTRA_QUALITY, RecorderPrefs.getQuality(this@MainActivity))
+                putExtra(ScreenRecordService.EXTRA_FPS, RecorderPrefs.getFps(this@MainActivity))
+                putExtra(ScreenRecordService.EXTRA_CODEC, RecorderPrefs.getCodec(this@MainActivity))
             }
             ContextCompat.startForegroundService(this, serviceIntent)
             updateUi(true)
+
+            if (startedFromTile) {
+                startedFromTile = false
+                moveTaskToBack(true)
+            }
         } else {
+            startedFromTile = false
             Toast.makeText(this, "Screen recording permission cancel thai", Toast.LENGTH_SHORT).show()
         }
     }
@@ -51,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         if (allGranted) {
             requestScreenCapture()
         } else {
+            startedFromTile = false
             Toast.makeText(this, "Jaruri permissions allow karo", Toast.LENGTH_SHORT).show()
         }
     }
@@ -60,10 +85,14 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         tvStatus = findViewById(R.id.tvStatus)
+        spinnerQuality = findViewById(R.id.spinnerQuality)
+        spinnerFps = findViewById(R.id.spinnerFps)
+        spinnerCodec = findViewById(R.id.spinnerCodec)
         switchAudio = findViewById(R.id.switchAudio)
         btnStart = findViewById(R.id.btnStart)
         btnStop = findViewById(R.id.btnStop)
 
+        setupControls()
         updateUi(ScreenRecordService.isRecording)
 
         ScreenRecordService.onStateChanged = { recording ->
@@ -71,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnStart.setOnClickListener {
+            startedFromTile = false
             checkPermissionsAndStart()
         }
 
@@ -80,6 +110,89 @@ class MainActivity : AppCompatActivity() {
             }
             startService(stopIntent)
             updateUi(false)
+        }
+
+        handleAutoStart(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutoStart(intent)
+    }
+
+    private fun handleAutoStart(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true) {
+            intent.removeExtra(EXTRA_AUTO_START)
+            if (!ScreenRecordService.isRecording) {
+                startedFromTile = true
+                checkPermissionsAndStart()
+            }
+        }
+    }
+
+    private fun setupControls() {
+        val qualityAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.qualityOptions
+        )
+        spinnerQuality.adapter = qualityAdapter
+        val savedQualityIdx = RecorderPrefs.qualityOptions.indexOf(RecorderPrefs.getQuality(this))
+        if (savedQualityIdx >= 0) spinnerQuality.setSelection(savedQualityIdx)
+        spinnerQuality.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                RecorderPrefs.setQuality(this@MainActivity, RecorderPrefs.qualityOptions[pos])
+                requestTileRefresh()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        val fpsLabels = RecorderPrefs.fpsOptions.map { "$it FPS" }
+        val fpsAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            fpsLabels
+        )
+        spinnerFps.adapter = fpsAdapter
+        val savedFpsIdx = RecorderPrefs.fpsOptions.indexOf(RecorderPrefs.getFps(this))
+        if (savedFpsIdx >= 0) spinnerFps.setSelection(savedFpsIdx)
+        spinnerFps.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                RecorderPrefs.setFps(this@MainActivity, RecorderPrefs.fpsOptions[pos])
+                requestTileRefresh()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        val codecAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            RecorderPrefs.codecOptions
+        )
+        spinnerCodec.adapter = codecAdapter
+        val savedCodecIdx = RecorderPrefs.codecOptions.indexOf(RecorderPrefs.getCodec(this))
+        if (savedCodecIdx >= 0) spinnerCodec.setSelection(savedCodecIdx)
+        spinnerCodec.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                RecorderPrefs.setCodec(this@MainActivity, RecorderPrefs.codecOptions[pos])
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        switchAudio.isChecked = RecorderPrefs.isAudioEnabled(this)
+        switchAudio.setOnCheckedChangeListener { _, isChecked ->
+            RecorderPrefs.setAudioEnabled(this, isChecked)
+        }
+    }
+
+    private fun requestTileRefresh() {
+        try {
+            TileService.requestListeningState(
+                this,
+                ComponentName(this, ScreenRecordTileService::class.java)
+            )
+        } catch (_: Exception) {
         }
     }
 
@@ -94,7 +207,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (switchAudio.isChecked) {
+        if (RecorderPrefs.isAudioEnabled(this)) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED
             ) {
@@ -122,9 +235,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateUi(recording: Boolean) {
-        tvStatus.text = if (recording) "Recording chalu che..." else "Ready to Record"
+        tvStatus.text = if (recording) {
+            "Recording (${RecorderPrefs.getQuality(this)} • ${RecorderPrefs.getFps(this)}fps • ${RecorderPrefs.getCodec(this)})"
+        } else {
+            "Ready to Record"
+        }
         btnStart.isEnabled = !recording
         btnStop.isEnabled = recording
+        spinnerQuality.isEnabled = !recording
+        spinnerFps.isEnabled = !recording
+        spinnerCodec.isEnabled = !recording
         switchAudio.isEnabled = !recording
     }
 
